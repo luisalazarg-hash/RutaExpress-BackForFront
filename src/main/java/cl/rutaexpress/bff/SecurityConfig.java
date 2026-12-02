@@ -2,14 +2,18 @@ package cl.rutaexpress.bff;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import java.util.Set;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -32,6 +36,8 @@ import reactor.core.publisher.Mono;
 public class SecurityConfig {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+    private static final Set<String> SHIPMENT_AUTHORITIES =
+            Set.of("ROLE_ADMIN", "ROLE_DESPACHADOR", "ROLE_CLIENTE");
 
     @Bean
     public ReactiveJwtDecoder jwtDecoder(
@@ -160,7 +166,31 @@ public class SecurityConfig {
 
                         // ADMIN, DESPACHADOR o CLIENTE
                         .pathMatchers("/api/shipments/**")
-                        .hasAnyRole("ADMIN", "DESPACHADOR", "CLIENTE")
+                        .access((authentication, context) -> authentication
+                                .map(auth -> {
+                                    var authorities = auth.getAuthorities().stream()
+                                            .map(GrantedAuthority::getAuthority)
+                                            .toList();
+                                    boolean allowed = authorities.stream()
+                                            .anyMatch(SHIPMENT_AUTHORITIES::contains);
+
+                                    if (!allowed) {
+                                        log.warn(
+                                                "Shipment authorization denied: method={}, path={}, authorities={}",
+                                                context.getExchange().getRequest().getMethod(),
+                                                context.getExchange().getRequest().getPath().value(),
+                                                authorities);
+                                    }
+
+                                    return new AuthorizationDecision(allowed);
+                                })
+                                .switchIfEmpty(Mono.fromSupplier(() -> {
+                                    log.warn(
+                                            "Shipment authorization denied: method={}, path={}, authorities=unavailable",
+                                            context.getExchange().getRequest().getMethod(),
+                                            context.getExchange().getRequest().getPath().value());
+                                    return new AuthorizationDecision(false);
+                                })))
 
                         .pathMatchers("/api/notifications/**")
                         .hasAnyRole("ADMIN", "DESPACHADOR", "CLIENTE")
