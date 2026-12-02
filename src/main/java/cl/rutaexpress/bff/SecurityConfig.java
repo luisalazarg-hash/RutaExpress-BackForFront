@@ -111,11 +111,19 @@ public class SecurityConfig {
 
                     .accessDeniedHandler((exchange, error) ->
                             ReactiveSecurityContextHolder.getContext()
-                                    .doOnNext(context -> log.warn(
-                                            "Access denied at BFF: method={}, path={}, authorities={}",
+                                    .map(context -> {
+                                        var authentication = context.getAuthentication();
+                                        return authentication == null
+                                                ? "none"
+                                                : authentication.getAuthorities().toString();
+                                    })
+                                    .defaultIfEmpty("unavailable")
+                                    .doOnNext(authorities -> log.warn(
+                                            "Access denied at BFF: method={}, path={}, authorities={}, cause={}",
                                             exchange.getRequest().getMethod(),
                                             exchange.getRequest().getPath().value(),
-                                            context.getAuthentication().getAuthorities()))
+                                            authorities,
+                                            error.getClass().getSimpleName()))
                                     .then(Mono.defer(() -> {
                                         exchange.getResponse().setStatusCode(
                                                 org.springframework.http.HttpStatus.FORBIDDEN);
