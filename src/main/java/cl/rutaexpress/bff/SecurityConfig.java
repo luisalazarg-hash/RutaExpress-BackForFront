@@ -1,5 +1,7 @@
 package cl.rutaexpress.bff;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -8,6 +10,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -27,6 +30,8 @@ import reactor.core.publisher.Mono;
 @Configuration
 @EnableWebFluxSecurity
 public class SecurityConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
     @Bean
     public ReactiveJwtDecoder jwtDecoder(
@@ -104,12 +109,19 @@ public class SecurityConfig {
                         return exchange.getResponse().setComplete();
                     })
 
-                    .accessDeniedHandler((exchange, error) -> {
-                        exchange.getResponse().setStatusCode(
-                                org.springframework.http.HttpStatus.FORBIDDEN);
+                    .accessDeniedHandler((exchange, error) ->
+                            ReactiveSecurityContextHolder.getContext()
+                                    .doOnNext(context -> log.warn(
+                                            "Access denied at BFF: method={}, path={}, authorities={}",
+                                            exchange.getRequest().getMethod(),
+                                            exchange.getRequest().getPath().value(),
+                                            context.getAuthentication().getAuthorities()))
+                                    .then(Mono.defer(() -> {
+                                        exchange.getResponse().setStatusCode(
+                                                org.springframework.http.HttpStatus.FORBIDDEN);
 
-                        return exchange.getResponse().setComplete();
-                    }))
+                                        return exchange.getResponse().setComplete();
+                                    }))))
 
                 .authorizeExchange(exchange -> exchange
 
