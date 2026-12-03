@@ -4,6 +4,8 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.gateway.route.Route;
+import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.context.annotation.Bean;
@@ -40,12 +42,17 @@ public class CorsHeadersFilter {
                             return Mono.empty();
                         }
 
+                        Route route = exchange.getAttribute(
+                                ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR);
+                        String routeId = route == null ? "unmatched" : route.getId();
+
                         return exchange.getPrincipal()
                                 .ofType(Authentication.class)
                                 .map(authentication -> authentication.getAuthorities().toString())
                                 .defaultIfEmpty("unavailable")
                                 .doOnNext(authorities -> log.warn(
-                                        "BFF response error: method={}, path={}, status={}, authorities={}",
+                                        "BFF response error: route={}, method={}, path={}, status={}, authorities={}",
+                                        routeId,
                                         exchange.getRequest().getMethod(),
                                         exchange.getRequest().getPath().value(),
                                         status.value(),
