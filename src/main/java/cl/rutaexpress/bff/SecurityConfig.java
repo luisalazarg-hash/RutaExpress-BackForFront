@@ -174,19 +174,22 @@ public class SecurityConfig {
                                     boolean allowed = authorities.stream()
                                             .anyMatch(SHIPMENT_AUTHORITIES::contains);
 
-                                    if (!allowed) {
+                                    if (!allowed
+                                            || HttpMethod.PATCH.equals(
+                                                    context.getExchange().getRequest().getMethod())) {
                                         log.warn(
-                                                "Shipment authorization denied: method={}, path={}, authorities={}",
+                                                "Shipment authorization decision: method={}, path={}, authorities={}, granted={}",
                                                 context.getExchange().getRequest().getMethod(),
                                                 context.getExchange().getRequest().getPath().value(),
-                                                authorities);
+                                                authorities,
+                                                allowed);
                                     }
 
                                     return new AuthorizationDecision(allowed);
                                 })
                                 .switchIfEmpty(Mono.fromSupplier(() -> {
                                     log.warn(
-                                            "Shipment authorization denied: method={}, path={}, authorities=unavailable",
+                                            "Shipment authorization decision: method={}, path={}, authorities=unavailable, granted=false",
                                             context.getExchange().getRequest().getMethod(),
                                             context.getExchange().getRequest().getPath().value());
                                     return new AuthorizationDecision(false);
